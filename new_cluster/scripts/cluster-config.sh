@@ -10,6 +10,8 @@ REPLICATION=${REPLICATION:-1}
 
 HOSTNAME=$(hostname)
 
+STORAGE_TYPE="${STORAGE_TYPE:-hdfs}"
+
 if [ "$HOSTNAME" = "master" ]; then
 
     YARN_NAME_ENV="master_YARN_LIMIT"
@@ -147,23 +149,20 @@ EOF
 
 fi
 
-core=$(cat <<EOF
-<configuration>
+if [ "$STORAGE_TYPE" = "hdfs" ]; then
+    echo "Configurando HDFS"
 
+    core=$(cat <<EOF
+<configuration>
     <property>
         <name>fs.defaultFS</name>
         <value>hdfs://${MASTER_HOST}:9000</value>
     </property>
-
 </configuration>
 EOF
 )
 
-write_xml \
-"$HADOOP_HOME/etc/hadoop/core-site.xml" \
-"$core"
-
-hdfs=$(cat <<EOF
+    hdfs=$(cat <<EOF
 <configuration>
 
     <property>
@@ -185,9 +184,60 @@ hdfs=$(cat <<EOF
 EOF
 )
 
+    write_xml \
+        "$HADOOP_HOME/etc/hadoop/hdfs-site.xml" \
+        "$hdfs"
+elif [ "$STORAGE_TYPE" = "s3" ]; then
+    echo "Configurando S3"
+
+    core=$(cat <<EOF
+<configuration>
+    <property>
+        <name>fs.defaultFS</name>
+        <value>s3a://shanks</value>
+    </property>
+
+    <property>
+        <name>fs.s3a.endpoint</name>
+        <value>http://${MASTER_HOST}:9000</value>
+    </property>
+
+    <property>
+        <name>fs.s3a.connection.ssl.enabled</name>
+        <value>false</value>
+    </property>
+
+    <property>
+        <name>fs.s3a.path.style.access</name>
+        <value>true</value>
+    </property>
+
+    <property>
+        <name>fs.s3a.endpoint.region</name>
+        <value>us-east-1</value>
+    </property>
+
+    <property>
+        <name>fs.s3a.access.key</name>
+        <value>${RUSTFS_ACCESS_KEY:-shanks}</value>
+    </property>
+
+    <property>
+        <name>fs.s3a.secret.key</name>
+        <value>${RUSTFS_SECRET_KEY:-shanksTeste123!}</value>
+    </property>
+
+</configuration>
+EOF
+)
+else
+    echo "Tipo de armazenamento inválido: $STORAGE_TYPE"
+    exit 1
+fi
+
 write_xml \
-"$HADOOP_HOME/etc/hadoop/hdfs-site.xml" \
-"$hdfs"
+    "$HADOOP_HOME/etc/hadoop/core-site.xml" \
+    "$core"
 
 cat workers.txt >> "$HADOOP_HOME/etc/hadoop/workers"
 

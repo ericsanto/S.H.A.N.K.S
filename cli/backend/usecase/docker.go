@@ -6,11 +6,13 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/ericsanto/S.H.A.N.K.S/cli/backend/enum"
 	"github.com/ericsanto/S.H.A.N.K.S/cli/backend/models"
 )
 
 func CreateDockerfile(config models.Cluster) error {
+	if err := validateStorageConfig(config); err != nil {
+		return err
+	}
 
 	chanErrors := make(chan error, len(config.Datanodes)+1)
 	var wg sync.WaitGroup
@@ -43,70 +45,7 @@ func CreateDockerfile(config models.Cluster) error {
 		go func(datanode *models.Datanode) {
 			defer wg.Done()
 
-			baseImage, _ := mlImageConfig(datanode.GPU)
-			var dockerComposeFile string
-			if datanode.GPU {
-				dockerComposeFile = fmt.Sprintf(`
-services:
-  worker:
-    build:
-      context: ..
-      dockerfile: worker/Dockerfile.worker
-      args:
-        SHANKS_BASE_IMAGE: %s
-    container_name: &DATANODE_NAME %s
-    env_file: ../../.env
-    network_mode: "host"
-    hostname: *DATANODE_NAME
-    environment:
-      NVIDIA_DRIVER_CAPABILITIES: compute,utility
-      SPARK_WORKER_MEMORY: "%s"
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
-    volumes:
-      - datanode_data:/home/hadoop/hadoop/hdfs/datanode
-
-  node-exporter-worker:
-    image: prom/node-exporter
-    network_mode: service:worker
-
-
-volumes:
-  datanode_data:
-`, baseImage, datanode.Name, datanode.SparkLimit)
-
-			} else {
-				dockerComposeFile = fmt.Sprintf(`
-services:
-  worker:
-    build:
-      context: ..
-      dockerfile: worker/Dockerfile.worker
-      args:
-        SHANKS_BASE_IMAGE: %s
-    container_name: &DATANODE_NAME %s
-    env_file: ../../.env
-    network_mode: "host"
-    hostname: *DATANODE_NAME
-    environment:
-      SPARK_WORKER_MEMORY: "%s"
-    volumes:
-      - datanode_data:/home/hadoop/hadoop/hdfs/datanode
-
-  node-exporter-worker:
-    image: prom/node-exporter
-    network_mode: service:worker
-
-
-volumes:
-  datanode_data:
-`, baseImage, datanode.Name, datanode.SparkLimit)
-			}
+			dockerComposeFile := createWorkerCompose(*datanode, config)
 
 			if _, err := runSSHCommandBuffer(
 				datanode.IP,
@@ -134,12 +73,11 @@ volumes:
 	return nil
 }
 
-func createMasterCompose(config models.Cluster) string {
-	baseImage, _ := mlImageConfig(config.Namenode.GPU)
-	masterGPUConfig := ""
-	if config.Namenode.GPU {
-		masterGPUConfig = `    environment:
-      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+func createWorkerCompose(datanode models.Datanode, config models.Cluster) string {
+	baseImage, _ := mlImageConfig(datanode.GPU)
+	gpuConfig := ""
+	if datanode.GPU {
+		gpuConfig = `      NVIDIA_DRIVER_CAPABILITIES: compute,utility
     deploy:
       resources:
         reservations:
@@ -150,31 +88,88 @@ func createMasterCompose(config models.Cluster) string {
 `
 	}
 
-	var tableFormat string
-
-	if config.Lakehouse.Enabled {
-
-		if strings.ToLower(config.Lakehouse.TableFormat) == enum.Iceberg.String() {
-			tableFormat = `  spark-iceberg:
-    image: tabulario/spark-iceberg:3.5.5_1.8.1
-    container_name: spark-iceberg
-    network_mode: host
-    depends_on:
-      - jupyter
-    volumes:
-      - ./warehouse:/home/iceberg/warehouse
-      - ./notebooks:/home/iceberg/notebooks/notebooks
-    ports:
-      - 8889:8888
-      - 9050:8080
-      - 10000:10000
-      - 10001:10001`
-		}
+	workerVolumes := ""
+	volumes := ""
+	storageServices := ""
+	if storageType(config.Storage) == "hdfs" {
+		workerVolumes = `    volumes:
+      - datanode_data:/home/hadoop/hadoop/hdfs/datanode
+`
+		volumes = `
+volumes:
+  datanode_data:
+`
+	} else if storageMachineEnabled(config.Storage, datanode.Name) {
+		storageServices = rustFSService(config, datanode.Name)
+		volumes = `
+volumes:
+  rustfs_data:
+`
 	}
 
 	return fmt.Sprintf(`
 services:
-  master:
+  worker:
+    build:
+      context: ..
+      dockerfile: worker/Dockerfile.worker
+      args:
+        SHANKS_BASE_IMAGE: %s
+    container_name: &DATANODE_NAME %s
+    env_file: ../../.env
+    network_mode: "host"
+    hostname: *DATANODE_NAME
+    environment:
+      SPARK_WORKER_MEMORY: "%s"
+      STORAGE_TYPE: "%s"
+      HADOOP_OPTIONAL_TOOLS: hadoop-aws
+%s%s
+
+  node-exporter-worker:
+    image: prom/node-exporter
+    network_mode: service:worker
+
+%s%s`, baseImage, datanode.Name, datanode.SparkLimit, storageType(config.Storage), gpuConfig, workerVolumes, storageServices, volumes)
+}
+
+func createMasterCompose(config models.Cluster) string {
+	baseImage, _ := mlImageConfig(config.Namenode.GPU)
+	masterRuntimeConfig := fmt.Sprintf(`    environment:
+      STORAGE_TYPE: "%s"
+      HADOOP_OPTIONAL_TOOLS: hadoop-aws
+`, storageType(config.Storage))
+	if config.Namenode.GPU {
+		masterRuntimeConfig += `      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+`
+	}
+
+	masterVolumes := ""
+	storageServices := ""
+	storageVolumes := ""
+	if storageType(config.Storage) == "s3" {
+		if storageMachineEnabled(config.Storage, config.Namenode.Name) {
+			storageServices = rustFSService(config, config.Namenode.Name)
+			storageVolumes = "  rustfs_data:\n"
+		}
+	} else {
+		masterVolumes = `      - namenode_data:/home/hadoop/hadoop/hdfs/namenode
+      - namenode_data_datanode:/home/hadoop/hadoop/hdfs/datanode
+`
+		storageVolumes = `  namenode_data:
+  namenode_data_datanode:
+`
+	}
+
+	return fmt.Sprintf(`
+services:
+%s  master:
     build:
       context: ..
       dockerfile: master/Dockerfile.master
@@ -185,9 +180,7 @@ services:
     network_mode: host
     env_file: ../../.env
 %s    volumes:
-      - namenode_data:/home/hadoop/hadoop/hdfs/namenode
-      - namenode_data_datanode:/home/hadoop/hadoop/hdfs/datanode
-      - hadoop_conf:/home/hadoop/hadoop/etc/hadoop
+%s      - hadoop_conf:/home/hadoop/hadoop/etc/hadoop
 
   jupyter:
     image: shanks-jupyter:ml311
@@ -236,15 +229,122 @@ services:
     image: prom/node-exporter
     container_name: exporter-master
     network_mode: service:master
-
-%s
-
 volumes:
   grafana:
-  namenode_data:
-  namenode_data_datanode:
-  hadoop_conf:
-  notebooks:`, baseImage, masterGPUConfig, config.Namenode.IP, tableFormat)
+%s  hadoop_conf:
+  notebooks:`, storageServices, baseImage, masterRuntimeConfig, masterVolumes, config.Namenode.IP, storageVolumes)
+}
+
+func storageType(storage models.Storage) string {
+	storageType := strings.ToLower(strings.TrimSpace(storage.Type))
+	if storageType == "s3" {
+		return "s3"
+	}
+
+	return "hdfs"
+}
+
+func storageMachineEnabled(storage models.Storage, machine string) bool {
+	for _, configuredMachine := range storage.Machines {
+		if strings.EqualFold(strings.TrimSpace(configuredMachine), strings.TrimSpace(machine)) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func rustFSService(config models.Cluster, machine string) string {
+	var extraHosts strings.Builder
+	for index, storageMachine := range config.Storage.Machines {
+		ip := machineIP(config, storageMachine)
+		if ip != "" {
+			fmt.Fprintf(&extraHosts, "      - \"rustfs%d:%s\"\n", index, ip)
+		}
+	}
+
+	lastNode := len(config.Storage.Machines) - 1
+	topology := fmt.Sprintf("http://rustfs{0...%d}:9000/data", lastNode)
+
+	return fmt.Sprintf(`  rustfs-permissions:
+    image: alpine:3.22
+    container_name: rustfs-permissions-%s
+    user: root
+    command: chown -R 10001:10001 /data
+    volumes:
+      - rustfs_data:/data
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    container_name: rustfs-%s
+    hostname: %s
+    network_mode: host
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      rustfs-permissions:
+        condition: service_completed_successfully
+    env_file: ../../.env
+    environment:
+      RUSTFS_VOLUMES: "%s"
+      RUSTFS_ADDRESS: "0.0.0.0:9000"
+      RUSTFS_CONSOLE_ADDRESS: "0.0.0.0:9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: "${RUSTFS_ACCESS_KEY:-shanks}"
+      RUSTFS_SECRET_KEY: "${RUSTFS_SECRET_KEY:-shanksTeste123!}"
+      RUSTFS_OBS_LOGGER_LEVEL: error
+    extra_hosts:
+%s    volumes:
+      - rustfs_data:/data
+
+`, machine, machine, machine, topology, extraHosts.String())
+}
+
+func machineIP(config models.Cluster, machine string) string {
+	if strings.EqualFold(strings.TrimSpace(machine), strings.TrimSpace(config.Namenode.Name)) {
+		return config.Namenode.IP
+	}
+
+	for _, datanode := range config.Datanodes {
+		if datanode != nil && strings.EqualFold(strings.TrimSpace(machine), strings.TrimSpace(datanode.Name)) {
+			return datanode.IP
+		}
+	}
+
+	return ""
+}
+
+func validateStorageConfig(config models.Cluster) error {
+	configuredType := strings.ToLower(strings.TrimSpace(config.Storage.Type))
+	if configuredType == "" || configuredType == "hdfs" {
+		return nil
+	}
+	if configuredType != "s3" {
+		return fmt.Errorf("tipo de storage inválido %q: use hdfs ou s3", config.Storage.Type)
+	}
+	if len(config.Storage.Machines) < 2 {
+		return fmt.Errorf("o RustFS distribuído requer ao menos duas máquinas em storage.machines")
+	}
+	if !storageMachineEnabled(config.Storage, config.Namenode.Name) {
+		return fmt.Errorf("o namenode %q deve estar em storage.machines para expor o endpoint S3", config.Namenode.Name)
+	}
+
+	seen := make(map[string]struct{}, len(config.Storage.Machines))
+	for _, machine := range config.Storage.Machines {
+		normalizedMachine := strings.ToLower(strings.TrimSpace(machine))
+		if normalizedMachine == "" {
+			return fmt.Errorf("storage.machines contém um nome vazio")
+		}
+		if _, duplicated := seen[normalizedMachine]; duplicated {
+			return fmt.Errorf("máquina %q duplicada em storage.machines", machine)
+		}
+		seen[normalizedMachine] = struct{}{}
+		if machineIP(config, machine) == "" {
+			return fmt.Errorf("máquina de storage %q não existe na topologia do cluster", machine)
+		}
+	}
+
+	return nil
 }
 
 func mlImageConfig(gpu bool) (image, torchFlavor string) {

@@ -112,7 +112,7 @@ func ConfigureYarnLimits(configCluster models.Config) error {
 	wg.Wait()
 	close(chanErrors)
 
-	if err := insertYarnLimitsToEnvFile(configCluster.Cluster.Namenode, yarnWorkers); err != nil {
+	if err := insertYarnLimitsToEnvFile(configCluster.Cluster.Namenode, yarnWorkers, configCluster.Cluster.Storage.Type); err != nil {
 		return err
 	}
 
@@ -180,14 +180,14 @@ func validateYarnLimits(ip, user, pathPrivateKey string, yarnLimit float64, conf
 
 }
 
-func insertYarnLimitsToEnvFile(namenode models.Namenode, datanodes []*models.Datanode) error {
+func insertYarnLimitsToEnvFile(namenode models.Namenode, datanodes []*models.Datanode, storageType string) error {
 	file, err := os.OpenFile(".env", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
 	if err != nil {
 		return fmt.Errorf("erro ao abrir o arquivo .env: %v", err)
 	}
 	defer file.Close()
 
-	_, err = file.WriteString(buildYarnEnv(namenode, datanodes))
+	_, err = file.WriteString(buildYarnEnv(namenode, datanodes, storageType))
 	if err != nil {
 		return fmt.Errorf("erro ao escrever no arquivo .env: %v", err)
 	}
@@ -227,7 +227,7 @@ func insertYarnLimitsToEnvFile(namenode models.Namenode, datanodes []*models.Dat
 	return nil
 }
 
-func buildYarnEnv(namenode models.Namenode, datanodes []*models.Datanode) string {
+func buildYarnEnv(namenode models.Namenode, datanodes []*models.Datanode, storageType string) string {
 	var stringBuffer strings.Builder
 
 	stringBuffer.WriteString(fmt.Sprintf("master_YARN_LIMIT=%s\n", namenode.YarnLimit))
@@ -243,6 +243,12 @@ func buildYarnEnv(namenode models.Namenode, datanodes []*models.Datanode) string
 		if datanode.GPU {
 			stringBuffer.WriteString(fmt.Sprintf("%s_GPU=true\n", datanode.Name))
 		}
+	}
+
+	stringBuffer.WriteString(fmt.Sprintf("STORAGE_TYPE=%s\n", storageType))
+	if strings.EqualFold(strings.TrimSpace(storageType), "s3") {
+		stringBuffer.WriteString("RUSTFS_ACCESS_KEY=shanks\n")
+		stringBuffer.WriteString("RUSTFS_SECRET_KEY=shanksTeste123!\n")
 	}
 
 	return stringBuffer.String()

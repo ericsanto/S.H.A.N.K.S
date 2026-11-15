@@ -1,5 +1,39 @@
 
 services:
+  rustfs-permissions:
+    image: alpine:3.22
+    container_name: rustfs-permissions-master
+    user: root
+    command: chown -R 10001:10001 /data
+    volumes:
+      - rustfs_data:/data
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    container_name: rustfs-master
+    hostname: master
+    network_mode: host
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      rustfs-permissions:
+        condition: service_completed_successfully
+    env_file: ../../.env
+    environment:
+      RUSTFS_VOLUMES: "http://rustfs{0...2}:9000/data"
+      RUSTFS_ADDRESS: "0.0.0.0:9000"
+      RUSTFS_CONSOLE_ADDRESS: "0.0.0.0:9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: "${RUSTFS_ACCESS_KEY:-shanks}"
+      RUSTFS_SECRET_KEY: "${RUSTFS_SECRET_KEY:-shanksTeste123!}"
+      RUSTFS_OBS_LOGGER_LEVEL: error
+    extra_hosts:
+      - "rustfs0:10.147.19.217"
+      - "rustfs1:10.147.19.158"
+      - "rustfs2:10.147.19.110"
+    volumes:
+      - rustfs_data:/data
+
   master:
     build:
       context: ..
@@ -11,6 +45,8 @@ services:
     network_mode: host
     env_file: ../../.env
     environment:
+      STORAGE_TYPE: "s3"
+      HADOOP_OPTIONAL_TOOLS: hadoop-aws
       NVIDIA_DRIVER_CAPABILITIES: compute,utility
     deploy:
       resources:
@@ -20,8 +56,6 @@ services:
               count: 1
               capabilities: [gpu]
     volumes:
-      - namenode_data:/home/hadoop/hadoop/hdfs/namenode
-      - namenode_data_datanode:/home/hadoop/hadoop/hdfs/datanode
       - hadoop_conf:/home/hadoop/hadoop/etc/hadoop
 
   jupyter:
@@ -74,7 +108,6 @@ services:
 
 volumes:
   grafana:
-  namenode_data:
-  namenode_data_datanode:
+  rustfs_data:
   hadoop_conf:
   notebooks:

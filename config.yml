@@ -4,18 +4,22 @@ cluster:
     name: "master"
     ip: "10.147.19.217"
     yarn_limit: "6"
-    cpu: "4"
+    cpu: "2"
     gpu: true
 
   datanodes:
-  - user: "ericsantos"
-    name: "datanode15"
-    ip: "10.147.19.110" # NotebookQD
-    yarn_limit: "8"
-    cpu: "8"
-    gpu: true
   - user: "eric-santos"
-    name: "datanode16"
-    ip: "10.147.19.158" # NotebookEric
+    name: "datanode1"
+    ip: "10.147.19.158" # NotebookQD
     yarn_limit: "2"
     cpu: "4"
+  - user: "ericsantos"
+    name: "datanode2"
+    ip: "10.147.19.110"
+    yarn_limit: "6"
+    cpu: "4"
+    gpu: true
+
+  storage:
+    type: "s3" # OU PODE SER "hdfs"
+    machines: ["master", "datanode1", "datanode2"]

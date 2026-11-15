@@ -9,18 +9,18 @@ source cluster-config.sh
 source yarn-env.sh
 
 
-mkdir -p $HADOOP_HOME/hdfs/namenode
+if [ "$STORAGE_TYPE" = "hdfs" ]; then
+    mkdir -p "$HADOOP_HOME/hdfs/namenode"
 
+    if [ ! -d "$HADOOP_HOME/hdfs/namenode/current" ]; then
+        hdfs namenode -format
+    fi
 
-if [ ! -d $HADOOP_HOME/hdfs/namenode/current ]; then
+    mkdir -p "$HADOOP_HOME/hdfs/datanode"
 
-    hdfs namenode -format
+    echo "Iniciando NameNode..."
+    hdfs --daemon start namenode
 fi
-
-mkdir -p $HADOOP_HOME/hdfs/datanode
-
-echo "Iniciando NameNode..."
-hdfs --daemon start namenode
 
 echo "Iniciando ResourceManager..."
 yarn --daemon start resourcemanager
@@ -28,7 +28,9 @@ yarn --daemon start resourcemanager
 echo "Iniciando NodeManager..."
 yarn --daemon start nodemanager
 
-echo "Iniciando datanode"
-hdfs --daemon start datanode
+if [ "$STORAGE_TYPE" = "hdfs" ]; then
+    echo "Iniciando DataNode..."
+    hdfs --daemon start datanode
+fi
 
 tail -f /dev/null
