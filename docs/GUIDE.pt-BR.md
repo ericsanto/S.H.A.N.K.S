@@ -19,6 +19,7 @@ Este guia é voltado a quem deseja instalar, configurar e usar a ferramenta. O p
 - [Portas e interfaces](#portas-e-interfaces)
 - [Validação](#validação)
 - [Persistência](#persistência)
+- [Benchmarks](BENCHMARKS.pt-BR.md)
 - [Solução de problemas](#solução-de-problemas)
 - [Segurança](#segurança)
 - [Limitações conhecidas](#limitações-conhecidas)
@@ -38,7 +39,7 @@ Este guia é voltado a quem deseja instalar, configurar e usar a ferramenta. O p
 
 ## Arquitetura
 
-![Arquitetura do S.H.A.N.K.S](docs/images/arquitetura.svg)
+![Arquitetura do S.H.A.N.K.S](images/arquitetura.svg)
 
 O master hospeda a CLI, os serviços centrais e a observabilidade. Cada worker hospeda um DataNode e um NodeManager. Os containers usam `network_mode: host`: as portas são publicadas diretamente na rede de cada máquina, sem uma rede Docker isolada entre os nós.
 
@@ -50,7 +51,7 @@ O master hospeda a CLI, os serviços centrais e a observabilidade. Cada worker h
 
 ## Como funciona
 
-![Fluxo do comando start](docs/images/fluxo-start.svg)
+![Fluxo do comando start](images/fluxo-start.svg)
 
 Ao executar `sudo ./shanks start --config ./config.local.yml`:
 
@@ -147,7 +148,7 @@ O script:
 - inclui o usuário no grupo `docker`;
 - utiliza o projeto previamente clonado em `~/S.H.A.N.K.S`.
 
-> O script altera pacotes, grupos, sudoers e serviços. Revise [install.sh](install.sh) antes de executá-lo.
+> O script altera pacotes, grupos, sudoers e serviços. Revise [install.sh](../install.sh) antes de executá-lo.
 
 Saia e entre novamente na sessão para aplicar os grupos, então valide:
 
@@ -214,7 +215,7 @@ O driver NVIDIA e o NVIDIA Container Toolkit continuam sendo requisitos do
 host. O build valida versões e suporte NCCL; o comando acima valida acesso real
 à GPU em runtime.
 
-Use uma versão de Go compatível com [go.mod](go.mod), atualmente Go 1.25. Prefira recompilar o binário presente no repositório para a arquitetura do master.
+Use uma versão de Go compatível com [go.mod](../go.mod), atualmente Go 1.25. Prefira recompilar o binário presente no repositório para a arquitetura do master.
 
 ## Configuração
 
@@ -227,21 +228,29 @@ Exemplo mínimo:
 
 ```yaml
 cluster:
+  replication_factor: 1
+
   namenode:
     user: "usuario-master"
     name: "master"
     ip: "10.10.0.10"
     yarn_limit: "2.0"
+    cpu: "2"
 
   datanodes:
     - user: "usuario-worker-1"
       name: "datanode1"
       ip: "10.10.0.11"
       yarn_limit: "2.0"
+      cpu: "2"
     - user: "usuario-worker-2"
       name: "datanode2"
       ip: "10.10.0.12"
       yarn_limit: "4.0"
+      cpu: "4"
+
+  storage:
+    type: "hdfs"
 ```
 
 | Campo | Descrição |
@@ -250,21 +259,25 @@ cluster:
 | `namenode.name` | Nome do master; a configuração atual espera `master` |
 | `namenode.ip` | IP alcançável do master |
 | `namenode.yarn_limit` | Memória do YARN em GB, como string |
+| `namenode.cpu` | Quantidade de vcores anunciados ao YARN, como string |
 | `namenode.gpu` | Opcional; use `true` para disponibilizar uma GPU NVIDIA ao NodeManager da master. Omitido equivale a `false` |
 | `datanodes[].user` | Usuário da conexão SSH |
 | `datanodes[].name` | Nome lógico do worker |
 | `datanodes[].ip` | IP alcançável do worker |
 | `datanodes[].yarn_limit` | Memória do YARN em GB |
+| `datanodes[].cpu` | Quantidade de vcores anunciados ao YARN, como string |
 | `datanodes[].gpu` | Opcional; use `true` para disponibilizar uma GPU NVIDIA ao NodeManager do worker. Omitido equivale a `false` |
+| `replication_factor` | Fator de replicação do HDFS; não pode exceder o total de nós |
+| `storage.type` | `hdfs` ou `s3` para o backend RustFS |
 
 ### Alvos do Prometheus
 
-Os alvos ainda são estáticos. Edite [new_cluster/master/prometheus.yml](new_cluster/master/prometheus.yml):
+O comando `start` gera [new_cluster/master/prometheus.yml](../new_cluster/master/prometheus.yml) a partir dos nomes no inventário:
 
 - master: portas `9404`, `9405` e `9100`;
 - workers: portas `9406`, `9407` e `9100`.
 
-Sem isso, o Hadoop pode funcionar, mas os dashboards exibirão métricas ausentes ou incorretas.
+Os nomes precisam resolver em todas as máquinas. Se os targets não ficarem ativos, confira o bloco gerenciado no `/etc/hosts` e `http://IP_DO_MASTER:9090/targets`.
 
 ## Uso da CLI
 
@@ -324,6 +337,11 @@ Nos workers ele também solicita a senha de `sudo` para remover o bloco do `/etc
 | YARN ResourceManager | Master | `8088` | `http://IP_DO_MASTER:8088` |
 | Grafana | Master | `3000` | `http://IP_DO_MASTER:3000` |
 | Prometheus | Master | `9090` | `http://IP_DO_MASTER:9090` |
+| Jupyter (PySpark) | Master | `8888` | `http://IP_DO_MASTER:8888` |
+| Spark Application UI | Host do driver | `4040` | Enquanto a aplicação roda; sessões extras usam `4041`+ |
+| Spark driver / block manager | Master | `37001` / `37002` | Fixadas em `start-jupyter.sh` |
+| YARN NodeManager UI | Todos | `8042` | `http://IP_DO_NO:8042` |
+| HDFS DataNode | Todos com DataNode | `9866` / `9864` | Transferência de blocos / painel web |
 | Node Exporter | Todos | `9100` | Métricas do host |
 | JMX NameNode | Master | `9404` | Prometheus |
 | JMX ResourceManager | Master | `9405` | Prometheus |
@@ -430,12 +448,12 @@ ssh usuario@IP_DO_WORKER \
 ## Limitações conhecidas
 
 - Caminho `~/S.H.A.N.K.S` fixo em todos os nós.
-- Instalador específico para Ubuntu/APT, não instala Go e não compila a CLI.
+- O instalador suporta Ubuntu, Debian, Raspbian, Arch, Manjaro e Garuda com `systemd`; não instala Go nem compila a CLI.
 - Chave SSH fixa em `~/.ssh/id_rsa` e porta fixa em 22.
 - Validação da chave do host SSH desabilitada.
-- Alvos do Prometheus estáticos.
-- Worker usa `container_name: worker` e `hostname: datanode_1`, sem derivá-los do inventário; isso pode divergir do `health` e das variáveis YARN.
-- YARN fixo em 2 vcores; `spark_limit` não é usado.
+- Os targets do Prometheus são gerados pelo `start`, mas continuam usando descoberta estática por nome.
+- O Compose deriva o nome e o hostname dos workers do inventário; um compose antigo no host remoto ainda pode divergir do `health`.
+- Memória e vcores do YARN são configuráveis; `spark_limit` é escrito como `SPARK_WORKER_MEMORY`, mas o fluxo atual usa Spark sobre YARN.
 - A TUI anuncia `enter` e `r`, mas esses atalhos não estão implementados.
 - Coleta YARN do `health` desabilitada.
 - `prune` não confirma, não remove `.env` e pode remover imagens compartilhadas.
@@ -474,4 +492,4 @@ Não inclua IPs reais, `.env`, binários ou chaves. Em issues, informe SO/arquit
 
 ## Licença
 
-A CLI em `cli/backend` inclui licença MIT. Consulte [cli/backend/LICENSE](cli/backend/LICENSE). Dependências mantêm suas respectivas licenças.
+O projeto ainda não declara uma licença: [cli/backend/LICENSE](../cli/backend/LICENSE) está vazio. Até que uma licença válida seja adicionada, não apresente o repositório como MIT. As dependências mantêm suas respectivas licenças.
