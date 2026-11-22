@@ -11,7 +11,7 @@
 [![PySpark](https://img.shields.io/badge/PySpark-3.5-E25A1C?logo=apachespark&logoColor=white)](https://spark.apache.org/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
 [![Grafana](https://img.shields.io/badge/Grafana-dashboards-F46800?logo=grafana&logoColor=white)](https://grafana.com/)
-[![License: not specified](https://img.shields.io/badge/license-not%20specified-lightgrey)](cli/backend/LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](#-contributing)
 
 🌐 **[Website](https://shanks-distributed-lab.ericjesus403.chatgpt.site/)** · 📈 **[Benchmarks](docs/BENCHMARKS.pt-BR.md)** · **English** · [Português](README.pt-BR.md)
@@ -255,4 +255,4 @@ If S.H.A.N.K.S saved you a weekend of SSH sessions, **leave a ⭐**. It really h
 
 ## 📄 License
 
-No project license is currently declared: [`cli/backend/LICENSE`](cli/backend/LICENSE) is empty. Until a valid license is added, reuse rights are not explicitly granted. Third-party components keep their own licenses.
+S.H.A.N.K.S is released under the [MIT License](LICENSE). Third-party components keep their own licenses.

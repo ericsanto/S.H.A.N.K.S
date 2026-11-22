@@ -11,7 +11,7 @@
 [![PySpark](https://img.shields.io/badge/PySpark-3.5-E25A1C?logo=apachespark&logoColor=white)](https://spark.apache.org/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
 [![Grafana](https://img.shields.io/badge/Grafana-dashboards-F46800?logo=grafana&logoColor=white)](https://grafana.com/)
-[![Licença não especificada](https://img.shields.io/badge/licen%C3%A7a-n%C3%A3o%20especificada-lightgrey)](cli/backend/LICENSE)
+[![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)](LICENSE)
 [![PRs bem-vindos](https://img.shields.io/badge/PRs-bem--vindos-brightgreen)](#-como-contribuir)
 
 🌐 **[Site do projeto](https://shanks-distributed-lab.ericjesus403.chatgpt.site/)** · 📈 **[Benchmarks](docs/BENCHMARKS.pt-BR.md)** · [English](README.md) · **Português**
@@ -255,4 +255,4 @@ Se o S.H.A.N.K.S te poupou um fim de semana de SSH, **deixe uma ⭐**. Isso ajud
 
 ## 📄 Licença
 
-O projeto ainda não declara uma licença: [`cli/backend/LICENSE`](cli/backend/LICENSE) está vazio. Até que uma licença válida seja adicionada, os direitos de reutilização não estão explícitos. Componentes de terceiros mantêm suas próprias licenças.
+O S.H.A.N.K.S é distribuído sob a [licença MIT](LICENSE). Componentes de terceiros mantêm suas próprias licenças.

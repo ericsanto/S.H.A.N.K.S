@@ -492,4 +492,4 @@ Não inclua IPs reais, `.env`, binários ou chaves. Em issues, informe SO/arquit
 
 ## Licença
 
-O projeto ainda não declara uma licença: [cli/backend/LICENSE](../cli/backend/LICENSE) está vazio. Até que uma licença válida seja adicionada, não apresente o repositório como MIT. As dependências mantêm suas respectivas licenças.
+O S.H.A.N.K.S é distribuído sob a [licença MIT](../LICENSE). As dependências mantêm suas respectivas licenças.
