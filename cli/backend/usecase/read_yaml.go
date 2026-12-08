@@ -20,5 +20,9 @@ func ReadYaml(pathFile string) (*models.Config, error) {
 		return nil, fmt.Errorf("erro ao fazer unmarshal do arquivo config.yaml %v", err)
 	}
 
+	if err := cluster.Cluster.NormalizeReplicationFactor(); err != nil {
+		return nil, err
+	}
+
 	return &cluster, nil
 }

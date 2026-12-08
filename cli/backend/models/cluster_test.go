@@ -1,0 +1,43 @@
+package models
+
+import "testing"
+
+func TestNormalizeReplicationFactor(t *testing.T) {
+	twoDatanodes := []*Datanode{{Name: "datanode1"}, {Name: "datanode2"}}
+
+	tests := []struct {
+		name      string
+		factor    int
+		datanodes []*Datanode
+		want      int
+		wantErr   bool
+	}{
+		{name: "ausente usa o padrão", factor: 0, want: DefaultReplicationFactor},
+		{name: "ausente sem datanodes usa o padrão", factor: 0, datanodes: nil, want: 1},
+		{name: "igual ao total de nós", factor: 3, datanodes: twoDatanodes, want: 3},
+		{name: "menor que o total de nós", factor: 2, datanodes: twoDatanodes, want: 2},
+		{name: "maior que o total de nós", factor: 4, datanodes: twoDatanodes, wantErr: true},
+		{name: "maior que o total sem datanodes", factor: 2, datanodes: nil, wantErr: true},
+		{name: "negativo", factor: -1, datanodes: twoDatanodes, wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cluster := Cluster{ReplicationFactor: tt.factor, Datanodes: tt.datanodes}
+
+			err := cluster.NormalizeReplicationFactor()
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("esperava erro para replication_factor=%d com %d nós", tt.factor, len(tt.datanodes)+1)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("erro inesperado: %v", err)
+			}
+			if cluster.ReplicationFactor != tt.want {
+				t.Fatalf("replication_factor = %d, esperado %d", cluster.ReplicationFactor, tt.want)
+			}
+		})
+	}
+}
