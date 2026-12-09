@@ -29,10 +29,11 @@ func ConfigureYarnLimits(configCluster models.Config) error {
 		return fmt.Errorf("erro ao converter o limite de CPU do Yarn do Namenode: %v", err)
 	}
 
-	// Mesmo diretório em que CreateDockerfile grava o docker-compose.master.yml,
-	// que monta ./topology.data. Se o arquivo não estiver ao lado do compose,
-	// o Docker cria uma pasta vazia com esse nome no lugar do arquivo.
-	topologyDataPath := filepath.Join("new_cluster", "master", "topology.data")
+	home, homeErr := getHomeDir()
+	if homeErr != nil {
+		return fmt.Errorf("erro ao localizar o diretório do usuário para criar topology.data: %v", homeErr)
+	}
+	topologyDataPath := filepath.Join(home, "S.H.A.N.K.S", "new_cluster", "master", "topology.data")
 
 	if err := configCluster.Cluster.CreateFileTopologyData(topologyDataPath); err != nil {
 		return fmt.Errorf("erro ao criar o arquivo topology.data: %v", err)
