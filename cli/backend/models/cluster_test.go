@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestCreateFileTopologyDataUsesProvidedPath(t *testing.T) {
@@ -69,9 +71,9 @@ func TestCreateBufferRackMachinesWritesOneLinePerNode(t *testing.T) {
 			{Name: "datanode3", IP: "10.0.0.4", Rack: &unknown},
 			{Name: "datanode4", IP: "10.0.0.5"},
 		},
-		Racks: map[string]map[string]struct{}{
-			"br":  {"lagarto": {}, "aracaju": {}},
-			"aws": {"india": {}},
+		Racks: map[string][]string{
+			"br":  {"lagarto", "aracaju"},
+			"aws": {"india"},
 		},
 	}
 
@@ -95,5 +97,28 @@ func TestVerifyRackDefinedWithoutRack(t *testing.T) {
 	}
 	if rack := (&Namenode{Name: "master"}).VerifyRackDefined(); rack != nil {
 		t.Fatalf("esperava nil para namenode sem rack, veio %q", *rack)
+	}
+}
+
+func TestValidateRacks(t *testing.T) {
+	valid := Cluster{Racks: map[string][]string{"br": {"lagarto", "aracaju"}, "aws": {"india"}}}
+	if err := valid.ValidateRacks(); err != nil {
+		t.Fatalf("erro inesperado: %v", err)
+	}
+
+	duplicated := Cluster{Racks: map[string][]string{"br": {"lagarto"}, "aws": {"lagarto"}}}
+	if err := duplicated.ValidateRacks(); err == nil {
+		t.Fatal("esperava erro para rack repetido em dois grupos")
+	}
+}
+
+func TestRacksYAMLAsList(t *testing.T) {
+	var cluster Cluster
+	input := "racks:\n  br: [lagarto, aracaju]\n  aws:\n    - india\n"
+	if err := yaml.Unmarshal([]byte(input), &cluster); err != nil {
+		t.Fatalf("não foi possível ler racks como lista: %v", err)
+	}
+	if got := cluster.resolveRackPath("india"); got != "/aws/india" {
+		t.Fatalf("resolveRackPath(india) = %q, esperado /aws/india", got)
 	}
 }

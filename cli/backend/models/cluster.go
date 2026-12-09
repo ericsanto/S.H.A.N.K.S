@@ -3,15 +3,16 @@ package models
 import (
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 )
 
 type Cluster struct {
-	Namenode          Namenode                       `yaml:"namenode"`
-	Datanodes         []*Datanode                    `yaml:"datanodes"`
-	Storage           Storage                        `yaml:"storage"`
-	ReplicationFactor int                            `yaml:"replication_factor"`
-	Racks             map[string]map[string]struct{} `yaml:"racks"`
+	Namenode          Namenode            `yaml:"namenode"`
+	Datanodes         []*Datanode         `yaml:"datanodes"`
+	Storage           Storage             `yaml:"storage"`
+	ReplicationFactor int                 `yaml:"replication_factor"`
+	Racks             map[string][]string `yaml:"racks"`
 }
 
 func (c *Cluster) CreateFileTopologyData(filePath string) error {
@@ -70,13 +71,42 @@ func (c *Cluster) createBufferRackMachines() (string, error) {
 // linha no topology.data: com várias linhas para o mesmo IP, o TableMapping
 // do Hadoop guardaria só a última, e a ordem de um map em Go é aleatória.
 func (c *Cluster) resolveRackPath(rack string) string {
-	for group, racks := range c.Racks {
-		if _, ok := racks[rack]; ok {
-			return "/" + group + "/" + rack
+	for _, group := range c.sortedRackGroups() {
+		for _, candidate := range c.Racks[group] {
+			if candidate == rack {
+				return "/" + group + "/" + rack
+			}
 		}
 	}
 
 	return "/default-rack"
+}
+
+func (c *Cluster) sortedRackGroups() []string {
+	groups := make([]string, 0, len(c.Racks))
+	for group := range c.Racks {
+		groups = append(groups, group)
+	}
+	sort.Strings(groups)
+
+	return groups
+}
+
+// ValidateRacks garante que cada rack aparece em um único grupo de racks.
+// Se o mesmo nome estivesse em dois grupos, o nó poderia cair em qualquer um.
+func (c *Cluster) ValidateRacks() error {
+	groupByRack := make(map[string]string)
+
+	for _, group := range c.sortedRackGroups() {
+		for _, rack := range c.Racks[group] {
+			if other, ok := groupByRack[rack]; ok {
+				return fmt.Errorf("o rack %q aparece nos grupos %q e %q; cada rack deve estar em um único grupo", rack, other, group)
+			}
+			groupByRack[rack] = group
+		}
+	}
+
+	return nil
 }
 
 const DefaultReplicationFactor = 1
