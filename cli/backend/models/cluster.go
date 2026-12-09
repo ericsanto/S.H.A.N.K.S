@@ -7,11 +7,11 @@ import (
 )
 
 type Cluster struct {
-	Namenode          Namenode                       `yaml:"namenode"`
-	Datanodes         []*Datanode                    `yaml:"datanodes"`
-	Storage           Storage                        `yaml:"storage"`
-	ReplicationFactor int                            `yaml:"replication_factor"`
-	Racks             map[string]map[string]struct{} `yaml:"racks"`
+	Namenode          Namenode            `yaml:"namenode"`
+	Datanodes         []*Datanode         `yaml:"datanodes"`
+	Storage           Storage             `yaml:"storage"`
+	ReplicationFactor int                 `yaml:"replication_factor"`
+	Racks             map[string][]string `yaml:"racks"`
 }
 
 func (c *Cluster) CreateFileTopologyData(filePath string) error {
@@ -52,36 +52,51 @@ func (c *Cluster) createBufferRackMachines() (string, error) {
 	var stringBuffer strings.Builder
 
 	for _, datanode := range c.Datanodes {
-
 		if datanode.Rack != nil && *datanode.Rack != "" {
-
-			for k, v := range c.Racks {
-				if _, ok := v[*datanode.Rack]; ok {
-					stringBuffer.WriteString(datanode.IP + " " + "/" + k + "/" + *datanode.Rack + "\n")
-				} else {
-					stringBuffer.WriteString(datanode.IP + " " + "/default-rack" + "\n")
-				}
-			}
+			stringBuffer.WriteString(datanode.IP + " " + c.resolveRackPath(*datanode.Rack) + "\n")
 		}
-
 	}
 
 	if c.Namenode.Rack != nil && *c.Namenode.Rack != "" {
-
-		for k, v := range c.Racks {
-			if _, ok := v[*c.Namenode.Rack]; ok {
-				stringBuffer.WriteString(c.Namenode.IP + " " + "/" + k + "/" + *c.Namenode.Rack + "\n")
-				break
-			} else {
-
-				stringBuffer.WriteString(c.Namenode.IP + " " + "/default-rack" + "\n")
-			}
-		}
-
+		stringBuffer.WriteString(c.Namenode.IP + " " + c.resolveRackPath(*c.Namenode.Rack) + "\n")
 	}
 
 	return stringBuffer.String(), nil
 
+}
+
+// resolveRackPath devolve o caminho completo do rack (ex.: "/br/lagarto")
+// procurando o rack em todos os grupos de c.Racks. Cada nó gera uma única
+// linha no topology.data: com várias linhas para o mesmo IP, o TableMapping
+// do Hadoop guardaria só a última. A ordem dos grupos não importa porque
+// ValidateRacks garante que cada rack está em um único grupo.
+func (c *Cluster) resolveRackPath(rack string) string {
+	for group, racks := range c.Racks {
+		for _, candidate := range racks {
+			if candidate == rack {
+				return "/" + group + "/" + rack
+			}
+		}
+	}
+
+	return "/default-rack"
+}
+
+// ValidateRacks garante que cada rack aparece em um único grupo de racks.
+// Se o mesmo nome estivesse em dois grupos, o nó poderia cair em qualquer um.
+func (c *Cluster) ValidateRacks() error {
+	groupByRack := make(map[string]string)
+
+	for group, racks := range c.Racks {
+		for _, rack := range racks {
+			if other, ok := groupByRack[rack]; ok {
+				return fmt.Errorf("o rack %q aparece nos grupos %q e %q; cada rack deve estar em um único grupo", rack, other, group)
+			}
+			groupByRack[rack] = group
+		}
+	}
+
+	return nil
 }
 
 const DefaultReplicationFactor = 1

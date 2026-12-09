@@ -24,5 +24,9 @@ func ReadYaml(pathFile string) (*models.Config, error) {
 		return nil, err
 	}
 
+	if err := cluster.Cluster.ValidateRacks(); err != nil {
+		return nil, err
+	}
+
 	return &cluster, nil
 }

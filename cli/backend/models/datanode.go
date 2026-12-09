@@ -56,7 +56,7 @@ func (d *Datanode) ConvertCPULimit() (*int, error) {
 
 func (d *Datanode) VerifyRackDefined() *string {
 
-	if d.Rack != nil || *d.Rack != "" {
+	if d.Rack != nil && *d.Rack != "" {
 
 		return d.Rack
 
