@@ -58,3 +58,42 @@ func TestNormalizeReplicationFactor(t *testing.T) {
 		})
 	}
 }
+
+func TestCreateBufferRackMachinesWritesOneLinePerNode(t *testing.T) {
+	lagarto, india, unknown := "lagarto", "india", "marte"
+	cluster := Cluster{
+		Namenode: Namenode{Name: "master", IP: "10.0.0.1", Rack: &lagarto},
+		Datanodes: []*Datanode{
+			{Name: "datanode1", IP: "10.0.0.2", Rack: &lagarto},
+			{Name: "datanode2", IP: "10.0.0.3", Rack: &india},
+			{Name: "datanode3", IP: "10.0.0.4", Rack: &unknown},
+			{Name: "datanode4", IP: "10.0.0.5"},
+		},
+		Racks: map[string]map[string]struct{}{
+			"br":  {"lagarto": {}, "aracaju": {}},
+			"aws": {"india": {}},
+		},
+	}
+
+	got, err := cluster.createBufferRackMachines()
+	if err != nil {
+		t.Fatalf("erro inesperado: %v", err)
+	}
+
+	want := "10.0.0.2 /br/lagarto\n" +
+		"10.0.0.3 /aws/india\n" +
+		"10.0.0.4 /default-rack\n" +
+		"10.0.0.1 /br/lagarto\n"
+	if got != want {
+		t.Fatalf("topology.data inesperado:\n%s\nesperado:\n%s", got, want)
+	}
+}
+
+func TestVerifyRackDefinedWithoutRack(t *testing.T) {
+	if rack := (&Datanode{Name: "datanode1"}).VerifyRackDefined(); rack != nil {
+		t.Fatalf("esperava nil para datanode sem rack, veio %q", *rack)
+	}
+	if rack := (&Namenode{Name: "master"}).VerifyRackDefined(); rack != nil {
+		t.Fatalf("esperava nil para namenode sem rack, veio %q", *rack)
+	}
+}

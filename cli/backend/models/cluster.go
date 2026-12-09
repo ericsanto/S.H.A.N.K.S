@@ -52,36 +52,31 @@ func (c *Cluster) createBufferRackMachines() (string, error) {
 	var stringBuffer strings.Builder
 
 	for _, datanode := range c.Datanodes {
-
 		if datanode.Rack != nil && *datanode.Rack != "" {
-
-			for k, v := range c.Racks {
-				if _, ok := v[*datanode.Rack]; ok {
-					stringBuffer.WriteString(datanode.IP + " " + "/" + k + "/" + *datanode.Rack + "\n")
-				} else {
-					stringBuffer.WriteString(datanode.IP + " " + "/default-rack" + "\n")
-				}
-			}
+			stringBuffer.WriteString(datanode.IP + " " + c.resolveRackPath(*datanode.Rack) + "\n")
 		}
-
 	}
 
 	if c.Namenode.Rack != nil && *c.Namenode.Rack != "" {
-
-		for k, v := range c.Racks {
-			if _, ok := v[*c.Namenode.Rack]; ok {
-				stringBuffer.WriteString(c.Namenode.IP + " " + "/" + k + "/" + *c.Namenode.Rack + "\n")
-				break
-			} else {
-
-				stringBuffer.WriteString(c.Namenode.IP + " " + "/default-rack" + "\n")
-			}
-		}
-
+		stringBuffer.WriteString(c.Namenode.IP + " " + c.resolveRackPath(*c.Namenode.Rack) + "\n")
 	}
 
 	return stringBuffer.String(), nil
 
+}
+
+// resolveRackPath devolve o caminho completo do rack (ex.: "/br/lagarto")
+// procurando o rack em todos os grupos de c.Racks. Cada nó gera uma única
+// linha no topology.data: com várias linhas para o mesmo IP, o TableMapping
+// do Hadoop guardaria só a última, e a ordem de um map em Go é aleatória.
+func (c *Cluster) resolveRackPath(rack string) string {
+	for group, racks := range c.Racks {
+		if _, ok := racks[rack]; ok {
+			return "/" + group + "/" + rack
+		}
+	}
+
+	return "/default-rack"
 }
 
 const DefaultReplicationFactor = 1
