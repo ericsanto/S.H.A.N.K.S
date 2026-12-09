@@ -1,6 +1,23 @@
 package models
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestCreateFileTopologyDataUsesProvidedPath(t *testing.T) {
+	topologyDataPath := filepath.Join(t.TempDir(), "topology.data")
+	cluster := Cluster{}
+
+	if err := cluster.CreateFileTopologyData(topologyDataPath); err != nil {
+		t.Fatalf("não foi possível criar topology.data: %v", err)
+	}
+
+	if _, err := os.Stat(topologyDataPath); err != nil {
+		t.Fatalf("topology.data não foi criado no caminho informado: %v", err)
+	}
+}
 
 func TestNormalizeReplicationFactor(t *testing.T) {
 	twoDatanodes := []*Datanode{{Name: "datanode1"}, {Name: "datanode2"}}

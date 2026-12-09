@@ -12,6 +12,8 @@ HOSTNAME=$(hostname)
 
 STORAGE_TYPE="${STORAGE_TYPE:-hdfs}"
 
+FILE_TOPOLOGY_PATH="${FILE_TOPOLOGY_PATH:-$HADOOP_HOME/etc/hadoop/topology.data}"
+
 if [ "$HOSTNAME" = "master" ]; then
 
     YARN_NAME_ENV="master_YARN_LIMIT"
@@ -152,7 +154,8 @@ fi
 if [ "$STORAGE_TYPE" = "hdfs" ]; then
     echo "Configurando HDFS"
 
-    core=$(cat <<EOF
+    if [ ! -s "$FILE_TOPOLOGY_PATH" ]; then
+        core=$(cat <<EOF
 <configuration>
     <property>
         <name>fs.defaultFS</name>
@@ -161,6 +164,27 @@ if [ "$STORAGE_TYPE" = "hdfs" ]; then
 </configuration>
 EOF
 )
+    else
+        core=$(cat <<EOF
+<configuration>
+    <property>
+        <name>fs.defaultFS</name>
+        <value>hdfs://${MASTER_HOST}:9000</value>
+    </property>
+
+    <property>
+        <name>net.topology.node.switch.mapping.impl</name>
+        <value>org.apache.hadoop.net.TableMapping</value>
+    </property>
+
+    <property>
+        <name>net.topology.table.file.name</name>
+        <value>${FILE_TOPOLOGY_PATH}</value>
+    </property>
+</configuration>
+EOF
+)
+    fi
 
     hdfs=$(cat <<EOF
 <configuration>

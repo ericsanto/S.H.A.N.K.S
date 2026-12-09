@@ -181,6 +181,7 @@ services:
     env_file: ../../.env
 %s    volumes:
 %s      - hadoop_conf:/home/hadoop/hadoop/etc/hadoop
+      - ./topology.data:/home/hadoop/hadoop/etc/hadoop/topology.data:ro
 
   jupyter:
     image: shanks-jupyter:ml311

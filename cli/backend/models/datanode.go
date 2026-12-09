@@ -6,13 +6,14 @@ import (
 )
 
 type Datanode struct {
-	User               string `yaml:"user"`
-	Name               string `yaml:"name"`
-	IP                 string `yaml:"ip"`
-	YarnLimit          string `yaml:"yarn_limit"`
-	SparkLimit         string `yaml:"spark_limit"`
-	YarnLimitCPUVcores string `yaml:"cpu"`
-	GPU                bool   `yaml:"gpu"`
+	User               string  `yaml:"user"`
+	Name               string  `yaml:"name"`
+	IP                 string  `yaml:"ip"`
+	YarnLimit          string  `yaml:"yarn_limit"`
+	SparkLimit         string  `yaml:"spark_limit"`
+	YarnLimitCPUVcores string  `yaml:"cpu"`
+	GPU                bool    `yaml:"gpu"`
+	Rack               *string `yaml:"rack"`
 }
 
 func (d *Datanode) ConvertToYarnLimit() (float64, error) {
@@ -51,4 +52,15 @@ func (d *Datanode) ConvertCPULimit() (*int, error) {
 	}
 
 	return &cpuLimit, nil
+}
+
+func (d *Datanode) VerifyRackDefined() *string {
+
+	if d.Rack != nil || *d.Rack != "" {
+
+		return d.Rack
+
+	}
+
+	return nil
 }

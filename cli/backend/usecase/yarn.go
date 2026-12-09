@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,10 +18,25 @@ func ConfigureYarnLimits(configCluster models.Config) error {
 	var mu sync.Mutex
 
 	yarnMaster, err := configCluster.Cluster.Namenode.ConvertToYarnLimit()
-	yarnMasterCPU, err := configCluster.Cluster.Namenode.ConvertCPULimit()
 
 	if err != nil {
 		return fmt.Errorf("erro ao converter o limite de memória do Yarn do Namenode: %v", err)
+	}
+
+	yarnMasterCPU, err := configCluster.Cluster.Namenode.ConvertCPULimit()
+
+	if err != nil {
+		return fmt.Errorf("erro ao converter o limite de CPU do Yarn do Namenode: %v", err)
+	}
+
+	home, homeErr := getHomeDir()
+	if homeErr != nil {
+		return fmt.Errorf("erro ao localizar o diretório do usuário para criar topology.data: %v", homeErr)
+	}
+	topologyDataPath := filepath.Join(home, "S.H.A.N.K.S", "new_cluster", "master", "topology.data")
+
+	if err := configCluster.Cluster.CreateFileTopologyData(topologyDataPath); err != nil {
+		return fmt.Errorf("erro ao criar o arquivo topology.data: %v", err)
 	}
 
 	if err := configCluster.Cluster.Namenode.VerifiyValueMinYarnRequirements(); err != nil {

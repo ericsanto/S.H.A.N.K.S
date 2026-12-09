@@ -6,13 +6,14 @@ import (
 )
 
 type Namenode struct {
-	User               string `yaml:"user"`
-	Name               string `yaml:"name"`
-	IP                 string `yaml:"ip"`
-	YarnLimit          string `yaml:"yarn_limit"`
-	SparkLimit         string `yaml:"spark_limit"`
-	YarnLimitCPUVcores string `yaml:"cpu"`
-	GPU                bool   `yaml:"gpu"`
+	User               string  `yaml:"user"`
+	Name               string  `yaml:"name"`
+	IP                 string  `yaml:"ip"`
+	YarnLimit          string  `yaml:"yarn_limit"`
+	SparkLimit         string  `yaml:"spark_limit"`
+	YarnLimitCPUVcores string  `yaml:"cpu"`
+	GPU                bool    `yaml:"gpu"`
+	Rack               *string `yaml:"rack"`
 }
 
 func (n *Namenode) ConvertToYarnLimit() (float64, error) {
@@ -51,4 +52,15 @@ func (n *Namenode) ConvertCPULimit() (*int, error) {
 	}
 
 	return &cpuLimit, nil
+}
+
+func (n *Namenode) VerifyRackDefined() *string {
+
+	if n.Rack != nil && *n.Rack != "" {
+
+		return n.Rack
+
+	}
+
+	return nil
 }
