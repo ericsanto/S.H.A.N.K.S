@@ -1,5 +1,43 @@
 #!/bin/bash
 
+### CLONA OU ATUALIZA O SHANKS ###
+# Se ~/S.H.A.N.K.S não existe, clona o staging.
+# Se já existe, deixa a pasta igual ao staging remoto sem perder nada:
+# mudanças não commitadas vão para o stash e o commit atual fica num branch de backup.
+
+SHANKS_USER="${SUDO_USER:-$USER}"
+USER_HOME=$(getent passwd "$SHANKS_USER" | cut -d: -f6)
+REPO_DIR="$USER_HOME/S.H.A.N.K.S"
+REPO_URL="https://github.com/ericsanto/S.H.A.N.K.S.git"
+
+if [ -z "$USER_HOME" ] || [ "$USER_HOME" = "/" ]; then
+    echo "Erro: não encontrei a home do usuário $SHANKS_USER"
+    exit 1
+fi
+
+git_user() { sudo -u "$SHANKS_USER" git -C "$REPO_DIR" "$@"; }
+
+if [ -d "$REPO_DIR/.git" ]; then
+    echo "SHANKS já existe em $REPO_DIR, atualizando para o staging"
+    STAMP=$(date +%Y%m%d-%H%M%S)
+
+    if [ -n "$(git_user status --porcelain)" ]; then
+        git_user stash push -u -m "install.sh $STAMP"
+        echo "Mudanças locais guardadas no stash (git stash list)"
+    fi
+
+    git_user branch "backup/install-$STAMP"
+    echo "Commit atual guardado no branch backup/install-$STAMP"
+
+    git_user fetch origin "+staging:refs/remotes/origin/staging" || exit 1
+    git_user checkout -B staging origin/staging || exit 1
+else
+    echo "SHANKS não encontrado, clonando em $REPO_DIR"
+    sudo -u "$SHANKS_USER" git clone --branch staging --single-branch "$REPO_URL" "$REPO_DIR" || exit 1
+fi
+
+cd "$REPO_DIR" || exit 1
+
 
 source docker-configure.sh
 source zerotier-configure.sh
